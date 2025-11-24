@@ -1,0 +1,1048 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>War Strategy 3D - P2P Multiplayer</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: 'Segoe UI', Arial, sans-serif; background: #0a0a15; overflow: hidden; }
+        #gameCanvas { position: fixed; top: 0; left: 0; }
+        
+        .panel { 
+            position: fixed; background: linear-gradient(135deg, rgba(15,25,45,0.95), rgba(10,15,30,0.95));
+            border: 1px solid #2563eb; border-radius: 8px; padding: 12px; color: #fff; z-index: 100;
+        }
+        
+        #topBar { top: 10px; left: 50%; transform: translateX(-50%); display: flex; gap: 20px; padding: 10px 25px; }
+        #topBar > div { text-align: center; }
+        #topBar .label { font-size: 11px; color: #60a5fa; text-transform: uppercase; }
+        #topBar .value { font-size: 20px; font-weight: bold; }
+        
+        #leftPanel { left: 10px; top: 70px; width: 240px; max-height: 80vh; overflow-y: auto; }
+        #rightPanel { right: 10px; top: 70px; width: 260px; display: none; }
+        #bottomPanel { bottom: 10px; left: 50%; transform: translateX(-50%); display: flex; gap: 10px; }
+        
+        #turnOverlay { position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); 
+            background: rgba(0,0,0,0.9); padding: 30px 60px; border-radius: 15px; border: 3px solid #ef4444;
+            font-size: 28px; color: #ef4444; display: none; z-index: 300; text-align: center; }
+        
+        h3 { color: #60a5fa; margin-bottom: 10px; font-size: 14px; border-bottom: 1px solid #1e40af; padding-bottom: 5px; }
+        
+        .btn { background: linear-gradient(135deg, #2563eb, #1d4ed8); border: none; color: white; 
+            padding: 10px 20px; border-radius: 5px; cursor: pointer; font-weight: bold; transition: all 0.2s; font-size: 13px; }
+        .btn:hover { background: linear-gradient(135deg, #3b82f6, #2563eb); transform: scale(1.03); }
+        .btn:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
+        .btn-danger { background: linear-gradient(135deg, #dc2626, #b91c1c); }
+        .btn-sm { padding: 6px 10px; font-size: 11px; }
+        
+        .unit-card { background: rgba(30,40,70,0.8); border-radius: 5px; padding: 8px; margin-bottom: 6px;
+            cursor: pointer; border: 1px solid transparent; transition: all 0.2s; }
+        .unit-card:hover { border-color: #3b82f6; }
+        .unit-card.selected { border-color: #22c55e; background: rgba(34,197,94,0.2); }
+        .unit-card .name { font-weight: bold; font-size: 13px; }
+        .unit-card .stats { font-size: 11px; color: #9ca3af; margin-top: 3px; }
+        
+        .hp-bar { height: 4px; background: #374151; border-radius: 2px; margin-top: 4px; overflow: hidden; }
+        .hp-fill { height: 100%; background: #22c55e; transition: width 0.3s; }
+        .hp-fill.mid { background: #eab308; }
+        .hp-fill.low { background: #ef4444; }
+        
+        .building-select { display: flex; gap: 5px; margin-bottom: 10px; flex-wrap: wrap; }
+        .building-btn { padding: 5px 8px; font-size: 11px; flex: 1; min-width: 70px; }
+        .building-btn.active { background: linear-gradient(135deg, #22c55e, #16a34a); }
+        
+        .shop-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 10px; }
+        .shop-btn { padding: 8px 5px; font-size: 10px; text-align: center; }
+        .shop-btn .cost { color: #fbbf24; font-size: 11px; }
+        
+        .stat-row { display: flex; justify-content: space-between; padding: 4px 0; font-size: 12px; border-bottom: 1px solid rgba(255,255,255,0.1); }
+        
+        #notifications { position: fixed; top: 70px; right: 280px; width: 250px; z-index: 200; }
+        .notify { background: rgba(20,30,50,0.95); border-left: 3px solid #3b82f6; padding: 10px; 
+            margin-bottom: 5px; border-radius: 0 5px 5px 0; animation: slideIn 0.3s; font-size: 12px; }
+        .notify.red { border-color: #ef4444; }
+        .notify.green { border-color: #22c55e; }
+        .notify.yellow { border-color: #eab308; }
+        @keyframes slideIn { from { transform: translateX(100px); opacity: 0; } }
+        
+        .modal { position: fixed; inset: 0; background: rgba(0,0,0,0.9); display: none; 
+            justify-content: center; align-items: center; z-index: 500; }
+        .modal.show { display: flex; }
+        .modal-content { background: linear-gradient(135deg, #1e293b, #0f172a); padding: 30px; 
+            border-radius: 10px; border: 2px solid #3b82f6; text-align: center; max-width: 500px; width: 90%; }
+        .modal h2 { font-size: 24px; margin-bottom: 20px; color: #60a5fa; }
+        .modal input { width: 100%; padding: 12px; margin: 8px 0; border-radius: 5px; border: 1px solid #3b82f6;
+            background: #1a1a2e; color: white; font-size: 14px; }
+        .modal input::placeholder { color: #6b7280; }
+        
+        .green { color: #22c55e; }
+        .red { color: #ef4444; }
+        .blue { color: #60a5fa; }
+        .yellow { color: #fbbf24; }
+        .orange { color: #f97316; }
+        
+        #setupInfo { position: fixed; bottom: 80px; left: 50%; transform: translateX(-50%); 
+            background: rgba(0,0,0,0.9); padding: 15px 30px; border-radius: 10px; border: 2px solid #22c55e;
+            color: white; font-size: 16px; display: none; z-index: 150; }
+        
+        .enemy-tag { background: #ef4444; color: white; padding: 2px 6px; border-radius: 3px; font-size: 10px; margin-left: 5px; }
+        .ally-tag { background: #22c55e; color: white; padding: 2px 6px; border-radius: 3px; font-size: 10px; margin-left: 5px; }
+    </style>
+</head>
+<body>
+    <canvas id="gameCanvas"></canvas>
+    
+    <div class="panel" id="topBar" style="display:none">
+        <div><div class="label">Ход</div><div class="value blue" id="turnNum">1</div></div>
+        <div><div class="label">💰 Ресурсы</div><div class="value yellow" id="resources">500</div></div>
+        <div><div class="label">Текущий ход</div><div class="value" id="currentPlayer">-</div></div>
+        <div><div class="label">⚔️</div><div class="value"><span class="blue" id="p1Name">Игрок 1</span> vs <span class="red" id="p2Name">Игрок 2</span></div></div>
+    </div>
+    
+    <div class="panel" id="leftPanel" style="display:none">
+        <h3>🎖️ Ваши Войска</h3>
+        <div id="unitList"></div>
+        <h3 style="margin-top:15px">🏭 Производство</h3>
+        <p style="font-size:11px;color:#9ca3af;margin-bottom:8px">Выберите здание для спавна:</p>
+        <div class="building-select" id="buildingSelect"></div>
+        <div class="shop-grid" id="shopGrid"></div>
+    </div>
+    
+    <div class="panel" id="rightPanel">
+        <h3 id="rightPanelTitle">🎯 Выбранный юнит</h3>
+        <div id="unitInfo"></div>
+    </div>
+    
+    <div class="panel" id="bottomPanel" style="display:none">
+        <button class="btn" onclick="endTurn()" id="endTurnBtn">⏭️ Конец Хода</button>
+        <button class="btn" onclick="toggleCamera()">🎥 Камера</button>
+    </div>
+    
+    <div id="turnOverlay">⏳ Ход противника...<br><span style="font-size:16px">Ожидайте</span></div>
+    <div id="setupInfo">🏰 Кликните на зелёную клетку чтобы разместить: <span id="setupItem">Базу 1</span></div>
+    <div id="notifications"></div>
+    
+    <div class="modal show" id="menuModal">
+        <div class="modal-content">
+            <h2>⚔️ War Strategy 3D</h2>
+            <p style="color:#9ca3af;margin-bottom:20px">P2P Мультиплеер</p>
+            <input type="text" id="countryName" placeholder="Название вашей страны" maxlength="20">
+            <input type="text" id="peerId" placeholder="Ваш ID (автоматически)" readonly style="background:#0f172a">
+            <input type="text" id="connectId" placeholder="ID друга (только цифры)" maxlength="10" pattern="[0-9]*">
+            <div style="display:flex;gap:10px;margin-top:15px">
+                <button class="btn" onclick="createRoom()" style="flex:1">🎮 Создать игру</button>
+                <button class="btn" onclick="joinRoom()" style="flex:1">🔗 Подключиться</button>
+            </div>
+            <p style="color:#6b7280;font-size:12px;margin-top:15px">Создайте игру и отправьте ID другу, или введите ID друга для подключения</p>
+        </div>
+    </div>
+    
+    <div class="modal" id="waitModal">
+        <div class="modal-content">
+            <h2>⏳ Ожидание игрока...</h2>
+            <p style="color:#9ca3af">Ваш ID: <span class="yellow" id="showPeerId" style="font-size:24px;font-weight:bold">-</span></p>
+            <p style="color:#6b7280;font-size:14px;margin-top:10px">Отправьте этот ID другу</p>
+            <button class="btn" onclick="copyId()" style="margin-top:15px">📋 Копировать ID</button>
+        </div>
+    </div>
+    
+    <div class="modal" id="endModal">
+        <div class="modal-content">
+            <h2 id="endTitle">🏆 ПОБЕДА!</h2>
+            <p id="endText">Поздравляем!</p>
+            <button class="btn" onclick="location.reload()" style="margin-top:15px">🔄 Новая игра</button>
+        </div>
+    </div>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r134/three.min.js"></script>
+    <script src="https://unpkg.com/peerjs@1.5.1/dist/peerjs.min.js"></script>
+    <script>
+    const UNITS = {
+        infantry: { name: 'Пехота', icon: '🚶', hp: 80, atk: 18, def: 8, range: 1, move: 2, cost: 60, color: 0x4ade80 },
+        apc: { name: 'БТР', icon: '🚐', hp: 130, atk: 22, def: 22, range: 1, move: 3, cost: 150, color: 0x14b8a6 },
+        tank: { name: 'Танк', icon: '🛡️', hp: 220, atk: 45, def: 38, range: 1, move: 2, cost: 300, color: 0x60a5fa },
+        artillery: { name: 'Артиллерия', icon: '💥', hp: 70, atk: 55, def: 5, range: 4, move: 1, cost: 240, color: 0xfbbf24 },
+        rocket: { name: 'РСЗО', icon: '🚀', hp: 60, atk: 70, def: 5, range: 5, move: 1, cost: 350, color: 0xf97316 },
+        helicopter: { name: 'Вертолёт', icon: '🚁', hp: 100, atk: 40, def: 15, range: 2, move: 4, cost: 320, color: 0xa855f7 },
+        sniper: { name: 'Снайпер', icon: '🎯', hp: 45, atk: 50, def: 3, range: 4, move: 1, cost: 200, color: 0x818cf8 }
+    };
+
+    const G = {
+        turn: 1, myTurn: false, gameStarted: false, gameOver: false,
+        playerId: null, isHost: false, peer: null, conn: null,
+        myCountry: 'Страна', enemyCountry: 'Противник',
+        resources: [500, 500], units: [], buildings: [], hexTiles: [],
+        selected: null, selectedBuilding: null, setupPhase: true, setupStep: 0, 
+        mySetupDone: false, enemySetupDone: false, mapSeed: null, initialized: false,
+        numericId: null
+    };
+
+    let scene, camera, renderer, raycaster, mouse;
+    let mapGroup, unitGroup, fxGroup, buildGroup;
+    let camTarget = {x: 0, z: 0}, camAngle = 0, camDist = 40, camHeight = 35;
+    const HEX = 2.5;
+
+    function generateNumericId() {
+        return Math.floor(1000000000 + Math.random() * 9000000000).toString();
+    }
+
+    function init3D() {
+        if(G.initialized) return;
+        G.initialized = true;
+
+        scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x4a7ab0);
+        scene.fog = new THREE.Fog(0x4a7ab0, 80, 150);
+
+        camera = new THREE.PerspectiveCamera(50, innerWidth/innerHeight, 0.1, 500);
+        renderer = new THREE.WebGLRenderer({canvas: document.getElementById('gameCanvas'), antialias: true});
+        renderer.setSize(innerWidth, innerHeight);
+        renderer.shadowMap.enabled = true;
+
+        raycaster = new THREE.Raycaster();
+        mouse = new THREE.Vector2();
+
+        scene.add(new THREE.AmbientLight(0xffffff, 0.6));
+        const sun = new THREE.DirectionalLight(0xffffff, 1.2);
+        sun.position.set(30, 60, 30);
+        sun.castShadow = true;
+        scene.add(sun);
+        
+        const hemi = new THREE.HemisphereLight(0x87ceeb, 0x3d5c3d, 0.5);
+        scene.add(hemi);
+
+        mapGroup = new THREE.Group();
+        unitGroup = new THREE.Group();
+        buildGroup = new THREE.Group();
+        fxGroup = new THREE.Group();
+        scene.add(mapGroup, buildGroup, unitGroup, fxGroup);
+
+        generateMap();
+        updateCamera();
+        animate();
+    }
+
+    function generateMap() {
+        const seed = G.mapSeed;
+        const rng = mulberry32(seed);
+
+        for(let q = -12; q <= 12; q++) {
+            for(let r = -10; r <= 10; r++) {
+                const x = HEX * 1.5 * q;
+                const z = HEX * Math.sqrt(3) * (r + q/2);
+                
+                let type = 'plains', color = 0x5a8f4a, h = 0.2;
+                const n = Math.sin(q*0.3 + seed%100)*Math.cos(r*0.3) + (rng()-0.5)*0.6;
+                
+                if(n > 0.5) { type = 'mountain'; color = 0x6b7280; h = 1.2; }
+                else if(n < -0.5) { type = 'water'; color = 0x3b82f6; h = 0.1; }
+                else if(rng() > 0.85) { type = 'forest'; color = 0x2d5a27; h = 0.25; }
+
+                const geo = new THREE.CylinderGeometry(HEX*0.9, HEX*0.9, h, 6);
+                const mat = new THREE.MeshStandardMaterial({color, roughness: 0.7});
+                const hex = new THREE.Mesh(geo, mat);
+                hex.position.set(x, h/2, z);
+                hex.rotation.y = Math.PI/6;
+                hex.receiveShadow = true;
+                hex.userData = {type: 'hex', terrain: type, q, r, x, z, occupied: false};
+                mapGroup.add(hex);
+                G.hexTiles.push(hex);
+
+                if(type === 'forest') {
+                    for(let i = 0; i < 2; i++) {
+                        const tree = new THREE.Mesh(new THREE.ConeGeometry(0.35, 1.3, 5), new THREE.MeshStandardMaterial({color: 0x1a4d1a}));
+                        tree.position.set(x + (rng()-0.5)*1.2, h + 0.65, z + (rng()-0.5)*1.2);
+                        mapGroup.add(tree);
+                    }
+                }
+                if(type === 'mountain') {
+                    const peak = new THREE.Mesh(new THREE.ConeGeometry(0.9, 1.5, 4), new THREE.MeshStandardMaterial({color: 0x9ca3af}));
+                    peak.position.set(x, h + 0.75, z);
+                    mapGroup.add(peak);
+                }
+            }
+        }
+    }
+
+    function mulberry32(a) {
+        return function() {
+            var t = a += 0x6D2B79F5;
+            t = Math.imul(t ^ t >>> 15, t | 1);
+            t ^= t + Math.imul(t ^ t >>> 7, t | 61);
+            return ((t ^ t >>> 14) >>> 0) / 4294967296;
+        }
+    }
+
+    function getValidSetupTiles(playerId) {
+        const side = playerId === 0 ? -1 : 1;
+        return G.hexTiles.filter(h => {
+            const d = h.userData;
+            return d.terrain === 'plains' && d.q * side > 5 && !d.occupied;
+        });
+    }
+
+    function highlightSetupTiles() {
+        const valid = getValidSetupTiles(G.playerId);
+        G.hexTiles.forEach(h => {
+            if(valid.includes(h)) {
+                h.material.emissive = new THREE.Color(0x22c55e);
+                h.material.emissiveIntensity = 0.5;
+            } else {
+                h.material.emissiveIntensity = 0;
+            }
+        });
+    }
+
+    function clearHighlights() {
+        G.hexTiles.forEach(h => h.material.emissiveIntensity = 0);
+    }
+
+    function createBuilding(type, hex, owner) {
+        const grp = new THREE.Group();
+        const col = owner === 0 ? 0x3b82f6 : 0xef4444;
+        
+        if(type === 'hq') {
+            const base = new THREE.Mesh(new THREE.CylinderGeometry(1.8, 2, 0.4, 8), new THREE.MeshStandardMaterial({color: col}));
+            grp.add(base);
+            const tower = new THREE.Mesh(new THREE.BoxGeometry(1.2, 2.5, 1.2), new THREE.MeshStandardMaterial({color: 0xd4d4d4}));
+            tower.position.y = 1.45;
+            grp.add(tower);
+            const roof = new THREE.Mesh(new THREE.ConeGeometry(1, 0.8, 4), new THREE.MeshStandardMaterial({color: col}));
+            roof.position.y = 3.1;
+            grp.add(roof);
+        } else {
+            const base = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 1.7, 0.3, 6), new THREE.MeshStandardMaterial({color: col}));
+            grp.add(base);
+            const bld = new THREE.Mesh(new THREE.BoxGeometry(1.5, 1.2, 1.5), new THREE.MeshStandardMaterial({color: 0x9ca3af}));
+            bld.position.y = 0.75;
+            grp.add(bld);
+        }
+        
+        grp.position.set(hex.userData.x, 0.3, hex.userData.z);
+        const maxHp = type === 'hq' ? 1000 : 500;
+        grp.userData = {type: 'building', buildType: type, owner, hp: maxHp, maxHp: maxHp, def: type === 'hq' ? 20 : 10, hex, id: 'b_'+Date.now()+'_'+Math.random()};
+        buildGroup.add(grp);
+        G.buildings.push(grp);
+        hex.userData.occupied = true;
+        hex.userData.building = grp;
+        return grp;
+    }
+
+    function createUnit(type, hex, owner, unitId) {
+        const cfg = UNITS[type];
+        const grp = new THREE.Group();
+        const baseCol = owner === 0 ? 0x22c55e : 0xef4444;
+        
+        const base = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 0.7, 0.15, 16), 
+            new THREE.MeshStandardMaterial({color: baseCol, emissive: baseCol, emissiveIntensity: 0.3}));
+        grp.add(base);
+
+        const mat = new THREE.MeshStandardMaterial({color: cfg.color});
+        
+        if(type === 'tank') {
+            grp.add(new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.4, 1.3), mat).translateY(0.3));
+            grp.add(new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.25, 0.5), mat).translateY(0.55));
+            const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.8, 8), new THREE.MeshStandardMaterial({color:0x333}));
+            barrel.rotation.z = Math.PI/2; barrel.position.set(0.5, 0.55, 0);
+            grp.add(barrel);
+        } else if(type === 'infantry') {
+            for(let i = -1; i <= 1; i++) {
+                grp.add(new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.5, 0.1), mat).translateX(i*0.25).translateY(0.35));
+                grp.add(new THREE.Mesh(new THREE.SphereGeometry(0.1, 8, 8), mat).translateX(i*0.25).translateY(0.65));
+            }
+        } else if(type === 'artillery') {
+            grp.add(new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.3, 0.9), mat).translateY(0.25));
+            const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 1.2, 8), new THREE.MeshStandardMaterial({color:0x444}));
+            barrel.rotation.z = Math.PI/2.5; barrel.position.set(0.4, 0.6, 0);
+            grp.add(barrel);
+        } else if(type === 'helicopter') {
+            grp.add(new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.3, 1), mat).translateY(1.1));
+            const rotor = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.02, 0.1), new THREE.MeshStandardMaterial({color:0x333}));
+            rotor.position.y = 1.4; rotor.userData.rotor = true;
+            grp.add(rotor);
+        } else if(type === 'rocket') {
+            grp.add(new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.35, 1.1), mat).translateY(0.27));
+            for(let i = -1; i <= 1; i++) {
+                const tube = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.7, 6), new THREE.MeshStandardMaterial({color:0x555}));
+                tube.rotation.z = Math.PI/2.8; tube.position.set(0.35, 0.55, i*0.2);
+                grp.add(tube);
+            }
+        } else if(type === 'apc') {
+            grp.add(new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.45, 1.2), mat).translateY(0.32));
+            grp.add(new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.2, 0.4), mat).translateY(0.6));
+        } else if(type === 'sniper') {
+            grp.add(new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.55, 0.1), mat).translateY(0.38));
+            grp.add(new THREE.Mesh(new THREE.SphereGeometry(0.1, 8, 8), mat).translateY(0.72));
+            const rifle = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.5, 6), new THREE.MeshStandardMaterial({color:0x333}));
+            rifle.rotation.z = Math.PI/2; rifle.position.set(0.3, 0.45, 0);
+            grp.add(rifle);
+        }
+
+        grp.position.set(hex.userData.x, 0.15, hex.userData.z);
+        grp.userData = {type: 'unit', unitType: type, owner, hp: cfg.hp, maxHp: cfg.hp, 
+            atk: cfg.atk, def: cfg.def, range: cfg.range, move: cfg.move, maxMove: cfg.move, hex, id: unitId || Date.now()+Math.random()};
+        
+        unitGroup.add(grp);
+        G.units.push(grp);
+        hex.userData.occupied = true;
+        hex.userData.unit = grp;
+        return grp;
+    }
+
+    function getHexDistance(h1, h2) {
+        const dq = Math.abs(h1.q - h2.q);
+        const dr = Math.abs(h1.r - h2.r);
+        const ds = Math.abs((h1.q + h1.r) - (h2.q + h2.r));
+        return Math.max(dq, dr, ds);
+    }
+
+    function getMovableTiles(unit) {
+        const d = unit.userData;
+        const fromHex = d.hex.userData;
+        const range = d.move;
+        const isFlying = d.unitType === 'helicopter';
+        
+        return G.hexTiles.filter(h => {
+            const hd = h.userData;
+            if(hd.occupied) return false;
+            if(!isFlying && (hd.terrain === 'mountain' || hd.terrain === 'water')) return false;
+            const dist = getHexDistance(fromHex, hd);
+            return dist <= range && dist > 0;
+        });
+    }
+
+    function getAttackableTiles(unit) {
+        const d = unit.userData;
+        const fromHex = d.hex.userData;
+        const range = d.range;
+        
+        return G.hexTiles.filter(h => {
+            const hd = h.userData;
+            const dist = getHexDistance(fromHex, hd);
+            if(dist > range || dist === 0) return false;
+            if(hd.unit && hd.unit.userData.owner !== d.owner) return true;
+            if(hd.building && hd.building.userData.owner !== d.owner) return true;
+            return false;
+        });
+    }
+
+    function showMoveRange(unit) {
+        clearHighlights();
+        const movable = getMovableTiles(unit);
+        const attackable = getAttackableTiles(unit);
+        
+        movable.forEach(h => {
+            h.material.emissive = new THREE.Color(0x3b82f6);
+            h.material.emissiveIntensity = 0.5;
+        });
+        attackable.forEach(h => {
+            h.material.emissive = new THREE.Color(0xef4444);
+            h.material.emissiveIntensity = 0.7;
+        });
+    }
+
+    function selectUnit(unit) {
+        if(G.setupPhase) return;
+        
+        if(unit.userData.owner !== G.playerId) {
+            showEnemyUnitPanel(unit);
+            return;
+        }
+        
+        if(!G.myTurn) return;
+        
+        G.selected = unit;
+        showMoveRange(unit);
+        showUnitPanel(unit, false);
+        updateUI();
+    }
+
+    function moveUnit(unit, toHex) {
+        if(!G.myTurn || unit.userData.move <= 0) return false;
+        
+        const movable = getMovableTiles(unit);
+        if(!movable.includes(toHex)) return false;
+        
+        unit.userData.hex.userData.occupied = false;
+        unit.userData.hex.userData.unit = null;
+        
+        unit.position.set(toHex.userData.x, 0.15, toHex.userData.z);
+        unit.userData.hex = toHex;
+        unit.userData.move = 0;
+        
+        toHex.userData.occupied = true;
+        toHex.userData.unit = unit;
+        
+        clearHighlights();
+        updateUI();
+        
+        sendAction({type: 'move', unitId: unit.userData.id, toQ: toHex.userData.q, toR: toHex.userData.r});
+        return true;
+    }
+
+    function attackTarget(attacker, targetHex) {
+        if(!G.myTurn || attacker.userData.move <= 0) return;
+        
+        const attackable = getAttackableTiles(attacker);
+        if(!attackable.includes(targetHex)) return;
+        
+        const target = targetHex.userData.unit || targetHex.userData.building;
+        if(!target) return;
+        
+        const dmg = Math.max(5, attacker.userData.atk - (target.userData.def || 0) + Math.floor(Math.random()*10));
+        target.userData.hp -= dmg;
+        attacker.userData.move = 0;
+        
+        createExplosion(target.position.x, target.position.z);
+        notify(`💥 Атака! ${dmg} урона`, 'red');
+        
+        if(target.userData.hp <= 0) {
+            destroyTarget(target);
+        }
+        
+        clearHighlights();
+        G.selected = null;
+        document.getElementById('rightPanel').style.display = 'none';
+        updateUI();
+        
+        sendAction({type: 'attack', unitId: attacker.userData.id, targetQ: targetHex.userData.q, targetR: targetHex.userData.r, dmg});
+        checkWin();
+    }
+
+    function destroyTarget(target) {
+        createExplosion(target.position.x, target.position.z, true);
+        
+        if(target.userData.type === 'unit') {
+            target.userData.hex.userData.unit = null;
+            target.userData.hex.userData.occupied = false;
+            unitGroup.remove(target);
+            G.units = G.units.filter(u => u !== target);
+        } else {
+            if(target.userData.buildType === 'hq') {
+                const loser = target.userData.owner;
+                gameOver(loser === G.playerId ? false : true);
+            }
+            target.userData.hex.userData.building = null;
+            target.userData.hex.userData.occupied = false;
+            buildGroup.remove(target);
+            G.buildings = G.buildings.filter(b => b !== target);
+        }
+    }
+
+    function createExplosion(x, z, big = false) {
+        for(let i = 0; i < (big ? 25 : 12); i++) {
+            const p = new THREE.Mesh(new THREE.SphereGeometry(0.15), 
+                new THREE.MeshBasicMaterial({color: Math.random() > 0.5 ? 0xff6600 : 0xffcc00, transparent: true}));
+            p.position.set(x + (Math.random()-0.5)*2, 0.5 + Math.random()*1.5, z + (Math.random()-0.5)*2);
+            p.userData = {particle: true, vel: {y: Math.random()*0.2}, life: 1};
+            fxGroup.add(p);
+        }
+    }
+
+    function getSpawnHexForBuilding(building) {
+        const adj = G.hexTiles.filter(h => {
+            const dist = getHexDistance(building.userData.hex.userData, h.userData);
+            return dist === 1 && !h.userData.occupied && h.userData.terrain === 'plains';
+        });
+        return adj.length > 0 ? adj[0] : null;
+    }
+
+    function selectBuilding(buildingId) {
+        G.selectedBuilding = G.buildings.find(b => b.userData.id === buildingId) || null;
+        updateUI();
+    }
+
+    function buyUnit(type) {
+        if(!G.myTurn || G.setupPhase) return;
+        const cfg = UNITS[type];
+        const res = G.resources[G.playerId];
+        if(res < cfg.cost) { notify('⚠️ Недостаточно ресурсов!', 'red'); return; }
+        
+        let building = G.selectedBuilding;
+        if(!building || building.userData.owner !== G.playerId) {
+            const myBuildings = G.buildings.filter(b => b.userData.owner === G.playerId);
+            building = myBuildings[0];
+        }
+        
+        if(!building) { notify('⚠️ Нет зданий!', 'red'); return; }
+        
+        const spawnHex = getSpawnHexForBuilding(building);
+        if(!spawnHex) { notify('⚠️ Нет места рядом со зданием!', 'yellow'); return; }
+        
+        G.resources[G.playerId] -= cfg.cost;
+        const unitId = 'u_'+Date.now()+'_'+Math.random();
+        const unit = createUnit(type, spawnHex, G.playerId, unitId);
+        unit.userData.move = 0;
+        
+        notify(`✅ ${cfg.name} создан!`, 'green');
+        updateUI();
+        
+        sendAction({type: 'buy', unitType: type, hexQ: spawnHex.userData.q, hexR: spawnHex.userData.r, unitId});
+    }
+
+    function endTurn() {
+        if(!G.myTurn || G.setupPhase) return;
+        
+        G.myTurn = false;
+        G.turn++;
+        
+        G.units.filter(u => u.userData.owner === (G.playerId === 0 ? 1 : 0)).forEach(u => u.userData.move = u.userData.maxMove);
+        G.resources[G.playerId === 0 ? 1 : 0] += 100 + G.buildings.filter(b => b.userData.owner === (G.playerId === 0 ? 1 : 0)).length * 30;
+        
+        clearHighlights();
+        G.selected = null;
+        document.getElementById('rightPanel').style.display = 'none';
+        document.getElementById('turnOverlay').style.display = 'block';
+        document.getElementById('endTurnBtn').disabled = true;
+        
+        updateUI();
+        sendAction({type: 'endTurn'});
+    }
+
+    function startMyTurn() {
+        G.myTurn = true;
+        G.units.filter(u => u.userData.owner === G.playerId).forEach(u => u.userData.move = u.userData.maxMove);
+        G.resources[G.playerId] += 100 + G.buildings.filter(b => b.userData.owner === G.playerId).length * 30;
+        
+        document.getElementById('turnOverlay').style.display = 'none';
+        document.getElementById('endTurnBtn').disabled = false;
+        notify('🎮 Ваш ход!', 'green');
+        updateUI();
+    }
+
+    function showUnitPanel(u, isEnemy = false) {
+        const p = document.getElementById('rightPanel');
+        const info = document.getElementById('unitInfo');
+        const title = document.getElementById('rightPanelTitle');
+        const d = u.userData;
+        const cfg = UNITS[d.unitType];
+        
+        title.innerHTML = isEnemy ? '👁️ Вражеский юнит <span class="enemy-tag">ВРАГ</span>' : '🎯 Выбранный юнит <span class="ally-tag">СОЮЗНИК</span>';
+        
+        p.style.display = 'block';
+        const hpPct = Math.round(d.hp / d.maxHp * 100);
+        info.innerHTML = `
+            <div style="text-align:center;font-size:32px">${cfg.icon}</div>
+            <div style="text-align:center;font-weight:bold;margin-bottom:10px;color:${isEnemy ? '#ef4444' : '#22c55e'}">${cfg.name}</div>
+            <div class="hp-bar" style="height:8px;margin-bottom:10px"><div class="hp-fill ${hpPct < 30 ? 'low' : hpPct < 60 ? 'mid' : ''}" style="width:${hpPct}%"></div></div>
+            <div class="stat-row"><span>❤️ HP</span><span class="${hpPct < 30 ? 'red' : 'green'}">${d.hp}/${d.maxHp}</span></div>
+            <div class="stat-row"><span>⚔️ Атака</span><span class="red">${d.atk}</span></div>
+            <div class="stat-row"><span>🛡️ Защита</span><span class="blue">${d.def}</span></div>
+            <div class="stat-row"><span>🎯 Дальность</span><span class="yellow">${d.range}</span></div>
+            <div class="stat-row"><span>⚡ Ходы</span><span>${d.move}/${d.maxMove}</span></div>
+            ${isEnemy ? '<p style="color:#ef4444;font-size:11px;margin-top:10px;text-align:center">ПКМ для атаки (если в радиусе)</p>' : ''}`;
+    }
+
+    function showEnemyUnitPanel(u) {
+        showUnitPanel(u, true);
+    }
+
+    function showBuildingPanel(b) {
+        const p = document.getElementById('rightPanel');
+        const info = document.getElementById('unitInfo');
+        const title = document.getElementById('rightPanelTitle');
+        const d = b.userData;
+        const isEnemy = d.owner !== G.playerId;
+        
+        const icon = d.buildType === 'hq' ? '🏛️' : '🏭';
+        const name = d.buildType === 'hq' ? 'Штаб (HQ)' : 'База';
+        
+        title.innerHTML = isEnemy ? '👁️ Вражеское здание <span class="enemy-tag">ВРАГ</span>' : '🏰 Ваше здание <span class="ally-tag">СОЮЗНИК</span>';
+        
+        p.style.display = 'block';
+        const hpPct = Math.round(d.hp / d.maxHp * 100);
+        info.innerHTML = `
+            <div style="text-align:center;font-size:40px">${icon}</div>
+            <div style="text-align:center;font-weight:bold;margin-bottom:10px;color:${isEnemy ? '#ef4444' : '#22c55e'}">${name}</div>
+            <div class="hp-bar" style="height:8px;margin-bottom:10px"><div class="hp-fill ${hpPct < 30 ? 'low' : hpPct < 60 ? 'mid' : ''}" style="width:${hpPct}%"></div></div>
+            <div class="stat-row"><span>❤️ HP</span><span class="${hpPct < 30 ? 'red' : 'green'}">${d.hp}/${d.maxHp}</span></div>
+            <div class="stat-row"><span>🛡️ Защита</span><span class="blue">${d.def}</span></div>
+            ${d.buildType === 'hq' ? '<p style="color:#fbbf24;font-size:11px;margin-top:10px;text-align:center">⚠️ Главное здание! Если падёт - поражение!</p>' : ''}
+            ${isEnemy ? '<p style="color:#ef4444;font-size:11px;margin-top:10px;text-align:center">ПКМ для атаки (если в радиусе)</p>' : ''}`;
+    }
+
+    function updateUI() {
+        document.getElementById('turnNum').textContent = G.turn;
+        document.getElementById('resources').textContent = G.resources[G.playerId];
+        document.getElementById('currentPlayer').innerHTML = G.myTurn ? '<span class="green">Ваш ход</span>' : '<span class="red">Ход врага</span>';
+        document.getElementById('p1Name').textContent = G.playerId === 0 ? G.myCountry : G.enemyCountry;
+        document.getElementById('p2Name').textContent = G.playerId === 1 ? G.myCountry : G.enemyCountry;
+        
+        const list = document.getElementById('unitList');
+        const myUnits = G.units.filter(u => u.userData.owner === G.playerId);
+        list.innerHTML = myUnits.map(u => {
+            const d = u.userData;
+            const cfg = UNITS[d.unitType];
+            const hpPct = Math.round(d.hp / d.maxHp * 100);
+            const sel = G.selected === u ? 'selected' : '';
+            return `<div class="unit-card ${sel}" onclick="selectUnitById('${d.id}')">
+                <div class="name">${cfg.icon} ${cfg.name}</div>
+                <div class="stats">HP: ${d.hp}/${d.maxHp} | ⚡${d.move}</div>
+                <div class="hp-bar"><div class="hp-fill ${hpPct < 30 ? 'low' : hpPct < 60 ? 'mid' : ''}" style="width:${hpPct}%"></div></div>
+            </div>`;
+        }).join('');
+        
+        const buildSelect = document.getElementById('buildingSelect');
+        const myBuildings = G.buildings.filter(b => b.userData.owner === G.playerId);
+        buildSelect.innerHTML = myBuildings.map((b, i) => {
+            const icon = b.userData.buildType === 'hq' ? '🏛️' : '🏭';
+            const name = b.userData.buildType === 'hq' ? 'Штаб' : `База ${i}`;
+            const active = G.selectedBuilding === b ? 'active' : '';
+            return `<button class="btn btn-sm building-btn ${active}" onclick="selectBuilding('${b.userData.id}')">${icon} ${name}</button>`;
+        }).join('');
+        
+        if(!G.selectedBuilding && myBuildings.length > 0) {
+            G.selectedBuilding = myBuildings[0];
+        }
+        
+        const shop = document.getElementById('shopGrid');
+        shop.innerHTML = Object.entries(UNITS).map(([k, v]) => 
+            `<button class="btn btn-sm shop-btn" onclick="buyUnit('${k}')" ${!G.myTurn || G.resources[G.playerId] < v.cost ? 'disabled' : ''}>
+                ${v.icon} ${v.name}<br><span class="cost">${v.cost}💰</span>
+            </button>`
+        ).join('');
+    }
+
+    window.selectUnitById = id => {
+        const u = G.units.find(u => u.userData.id === id);
+        if(u) selectUnit(u);
+    };
+    window.selectBuilding = selectBuilding;
+
+    // P2P
+    function createRoom() {
+        G.myCountry = document.getElementById('countryName').value || 'Империя';
+        G.isHost = true;
+        G.playerId = 0;
+        G.mapSeed = Date.now();
+        G.numericId = generateNumericId();
+        
+        G.peer = new Peer('war3d_' + G.numericId);
+        G.peer.on('open', id => {
+            document.getElementById('peerId').value = G.numericId;
+            document.getElementById('showPeerId').textContent = G.numericId;
+            document.getElementById('menuModal').classList.remove('show');
+            document.getElementById('waitModal').classList.add('show');
+        });
+        
+        G.peer.on('connection', conn => {
+            G.conn = conn;
+            setupConnection(conn);
+            conn.on('open', () => {
+                conn.send({type: 'init', seed: G.mapSeed, country: G.myCountry});
+                init3D();
+                startSetupPhase();
+            });
+        });
+        
+        G.peer.on('error', err => {
+            console.error('Peer error:', err);
+            if(err.type === 'unavailable-id') {
+                G.numericId = generateNumericId();
+                G.peer.destroy();
+                createRoom();
+            }
+        });
+    }
+
+    function joinRoom() {
+        let connectId = document.getElementById('connectId').value.replace(/\D/g, '');
+        if(!connectId || connectId.length < 5) { alert('Введите корректный ID друга (только цифры)!'); return; }
+        
+        G.myCountry = document.getElementById('countryName').value || 'Республика';
+        G.isHost = false;
+        G.playerId = 1;
+        
+        G.peer = new Peer();
+        G.peer.on('open', () => {
+            G.conn = G.peer.connect('war3d_' + connectId);
+            setupConnection(G.conn);
+            G.conn.on('open', () => {
+                G.conn.send({type: 'ready', country: G.myCountry});
+            });
+        });
+        
+        G.peer.on('error', err => {
+            console.error('Peer error:', err);
+            alert('Не удалось подключиться. Проверьте ID.');
+        });
+    }
+
+    function setupConnection(conn) {
+        conn.on('data', data => handleMessage(data));
+        conn.on('close', () => {
+            if(!G.gameOver) {
+                gameOver(true, true);
+            }
+        });
+        conn.on('error', () => {
+            if(!G.gameOver) {
+                gameOver(true, true);
+            }
+        });
+    }
+
+    function handleMessage(data) {
+        console.log('Received:', data);
+        
+        if(data.type === 'init') {
+            G.mapSeed = data.seed;
+            G.enemyCountry = data.country;
+            document.getElementById('waitModal').classList.remove('show');
+            document.getElementById('menuModal').classList.remove('show');
+            init3D();
+            startSetupPhase();
+        }
+        else if(data.type === 'ready') {
+            G.enemyCountry = data.country;
+            document.getElementById('waitModal').classList.remove('show');
+        }
+        else if(data.type === 'setup') {
+            const hex = G.hexTiles.find(h => h.userData.q === data.q && h.userData.r === data.r);
+            if(hex) createBuilding(data.buildType, hex, data.owner);
+            if(data.done) {
+                G.enemySetupDone = true;
+                checkSetupComplete();
+            }
+        }
+        else if(data.type === 'move') {
+            const unit = G.units.find(u => u.userData.id === data.unitId);
+            const hex = G.hexTiles.find(h => h.userData.q === data.toQ && h.userData.r === data.toR);
+            if(unit && hex) {
+                unit.userData.hex.userData.occupied = false;
+                unit.userData.hex.userData.unit = null;
+                unit.position.set(hex.userData.x, 0.15, hex.userData.z);
+                unit.userData.hex = hex;
+                hex.userData.occupied = true;
+                hex.userData.unit = unit;
+            }
+        }
+        else if(data.type === 'attack') {
+            const hex = G.hexTiles.find(h => h.userData.q === data.targetQ && h.userData.r === data.targetR);
+            const target = hex?.userData.unit || hex?.userData.building;
+            if(target) {
+                target.userData.hp -= data.dmg;
+                createExplosion(target.position.x, target.position.z);
+                if(target.userData.hp <= 0) destroyTarget(target);
+            }
+            checkWin();
+        }
+        else if(data.type === 'buy') {
+            const hex = G.hexTiles.find(h => h.userData.q === data.hexQ && h.userData.r === data.hexR);
+            if(hex) {
+                const owner = G.playerId === 0 ? 1 : 0;
+                G.resources[owner] -= UNITS[data.unitType].cost;
+                createUnit(data.unitType, hex, owner, data.unitId);
+            }
+        }
+        else if(data.type === 'endTurn') {
+            G.turn++;
+            startMyTurn();
+        }
+    }
+
+    function sendAction(data) {
+        if(G.conn && G.conn.open) G.conn.send(data);
+    }
+
+    function startSetupPhase() {
+        G.setupPhase = true;
+        G.setupStep = 0;
+        G.gameStarted = true;
+        
+        document.getElementById('topBar').style.display = 'flex';
+        document.getElementById('bottomPanel').style.display = 'flex';
+        document.getElementById('setupInfo').style.display = 'block';
+        document.getElementById('endTurnBtn').disabled = true;
+        
+        updateSetupInfo();
+        highlightSetupTiles();
+        updateUI();
+    }
+
+    function updateSetupInfo() {
+        const items = ['Базу 1', 'Базу 2', 'Главное здание (HQ)'];
+        document.getElementById('setupItem').textContent = items[G.setupStep] || '';
+    }
+
+    function handleSetupClick(hex) {
+        const valid = getValidSetupTiles(G.playerId);
+        if(!valid.includes(hex)) return;
+        
+        const buildType = G.setupStep < 2 ? 'base' : 'hq';
+        createBuilding(buildType, hex, G.playerId);
+        
+        const done = G.setupStep >= 2;
+        sendAction({type: 'setup', buildType, q: hex.userData.q, r: hex.userData.r, owner: G.playerId, done});
+        
+        G.setupStep++;
+        
+        if(G.setupStep > 2) {
+            G.mySetupDone = true;
+            clearHighlights();
+            document.getElementById('setupInfo').style.display = 'none';
+            checkSetupComplete();
+        } else {
+            updateSetupInfo();
+            highlightSetupTiles();
+        }
+    }
+
+    function checkSetupComplete() {
+        if(G.mySetupDone && G.enemySetupDone) {
+            G.setupPhase = false;
+            document.getElementById('leftPanel').style.display = 'block';
+            
+            if(G.isHost) {
+                G.myTurn = true;
+                document.getElementById('endTurnBtn').disabled = false;
+                notify('🎮 Игра началась! Ваш ход!', 'green');
+            } else {
+                G.myTurn = false;
+                document.getElementById('turnOverlay').style.display = 'block';
+                notify('🎮 Игра началась! Ход противника', 'yellow');
+            }
+            updateUI();
+        }
+    }
+
+    function gameOver(win, disconnect = false) {
+        G.gameOver = true;
+        if(disconnect) {
+            document.getElementById('endTitle').textContent = '🏆 ПОБЕДА!';
+            document.getElementById('endTitle').className = 'green';
+            document.getElementById('endText').textContent = '🚪 Противник отключился! Вы победили по техническому поражению врага.';
+        } else {
+            document.getElementById('endTitle').textContent = win ? '🏆 ПОБЕДА!' : '💀 ПОРАЖЕНИЕ';
+            document.getElementById('endTitle').className = win ? 'green' : 'red';
+            document.getElementById('endText').textContent = win ? 'Вы уничтожили штаб врага!' : 'Ваш штаб уничтожен...';
+        }
+        document.getElementById('endModal').classList.add('show');
+    }
+
+    function checkWin() {
+        const myHQ = G.buildings.find(b => b.userData.buildType === 'hq' && b.userData.owner === G.playerId);
+        const enemyHQ = G.buildings.find(b => b.userData.buildType === 'hq' && b.userData.owner !== G.playerId);
+        if(!myHQ) gameOver(false);
+        else if(!enemyHQ) gameOver(true);
+    }
+
+    function copyId() {
+        navigator.clipboard.writeText(document.getElementById('showPeerId').textContent);
+        notify('📋 ID скопирован!', 'green');
+    }
+
+    function notify(msg, type = 'blue') {
+        const el = document.createElement('div');
+        el.className = 'notify ' + type;
+        el.textContent = msg;
+        document.getElementById('notifications').appendChild(el);
+        setTimeout(() => el.remove(), 3500);
+    }
+
+    function toggleCamera() { camHeight = camHeight === 35 ? 50 : 35; camDist = camDist === 40 ? 55 : 40; }
+    function updateCamera() {
+        camera.position.set(camTarget.x + Math.sin(camAngle)*camDist, camHeight, camTarget.z + Math.cos(camAngle)*camDist);
+        camera.lookAt(camTarget.x, 0, camTarget.z);
+    }
+
+    const keys = {};
+    document.addEventListener('keydown', e => keys[e.key.toLowerCase()] = true);
+    document.addEventListener('keyup', e => keys[e.key.toLowerCase()] = false);
+
+    document.addEventListener('click', e => {
+        if(e.target.closest('.panel, .modal, button')) return;
+        if(!G.initialized) return;
+        
+        mouse.set((e.clientX/innerWidth)*2-1, -(e.clientY/innerHeight)*2+1);
+        raycaster.setFromCamera(mouse, camera);
+        
+        const hexHits = raycaster.intersectObjects(G.hexTiles);
+        const unitHits = raycaster.intersectObjects(unitGroup.children, true);
+        const buildHits = raycaster.intersectObjects(buildGroup.children, true);
+        
+        if(G.setupPhase && hexHits.length > 0) {
+            handleSetupClick(hexHits[0].object);
+            return;
+        }
+        
+        if(unitHits.length > 0) {
+            let obj = unitHits[0].object;
+            while(obj.parent && obj.parent !== unitGroup) obj = obj.parent;
+            if(obj.userData.type === 'unit') {
+                selectUnit(obj);
+                return;
+            }
+        }
+        
+        if(buildHits.length > 0) {
+            let obj = buildHits[0].object;
+            while(obj.parent && obj.parent !== buildGroup) obj = obj.parent;
+            if(obj.userData.type === 'building') {
+                showBuildingPanel(obj);
+                return;
+            }
+        }
+    });
+
+    document.addEventListener('contextmenu', e => {
+        e.preventDefault();
+        if(!G.selected || !G.myTurn || G.setupPhase || G.gameOver || !G.initialized) return;
+        
+        mouse.set((e.clientX/innerWidth)*2-1, -(e.clientY/innerHeight)*2+1);
+        raycaster.setFromCamera(mouse, camera);
+        
+        const hexHits = raycaster.intersectObjects(G.hexTiles);
+        if(hexHits.length === 0) return;
+        
+        const hex = hexHits[0].object;
+        
+        if(hex.userData.unit && hex.userData.unit.userData.owner !== G.playerId) {
+            attackTarget(G.selected, hex);
+        } else if(hex.userData.building && hex.userData.building.userData.owner !== G.playerId) {
+            attackTarget(G.selected, hex);
+        } else if(!hex.userData.occupied) {
+            moveUnit(G.selected, hex);
+        }
+    });
+
+    document.addEventListener('wheel', e => { if(G.initialized) camDist = Math.max(20, Math.min(80, camDist + e.deltaY*0.05)); });
+    window.addEventListener('resize', () => { if(G.initialized) { camera.aspect = innerWidth/innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); }});
+
+    document.getElementById('connectId').addEventListener('input', function(e) {
+        this.value = this.value.replace(/\D/g, '').slice(0, 10);
+    });
+
+    function animate() {
+        requestAnimationFrame(animate);
+        if(!G.initialized) return;
+        
+        if(keys['w']||keys['ц']) camTarget.z -= 0.5;
+        if(keys['s']||keys['ы']) camTarget.z += 0.5;
+        if(keys['a']||keys['ф']) camTarget.x -= 0.5;
+        if(keys['d']||keys['в']) camTarget.x += 0.5;
+        if(keys['q']||keys['й']) camAngle -= 0.03;
+        if(keys['e']||keys['у']) camAngle += 0.03;
+        
+        updateCamera();
+        
+        unitGroup.traverse(c => { if(c.userData?.rotor) c.rotation.y += 0.4; });
+        
+        fxGroup.children.forEach(p => {
+            if(p.userData.particle) {
+                p.position.y += p.userData.vel.y;
+                p.userData.vel.y -= 0.01;
+                p.userData.life -= 0.03;
+                p.material.opacity = p.userData.life;
+                if(p.userData.life <= 0) fxGroup.remove(p);
+            }
+        });
+        
+        renderer.render(scene, camera);
+    }
+    
+    animate();
+    </script>
+</body>
+</html>
